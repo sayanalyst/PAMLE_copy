@@ -1,36 +1,28 @@
-# Use official Python slim image
+# Use an official Python runtime as a parent image
 FROM python:3.12-slim
 
-# Set working directory inside the container
-WORKDIR /app
-
-# Install system dependencies
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
-        build-essential \
-        cmake \
-        libgl1 \
-        libglib2.0-0 \
-        git && \
-    rm -rf /var/lib/apt/lists/*
-
-# Copy only requirements first for better caching
-COPY project-root/requirements.txt .
-
-# Upgrade pip and install dependencies
-RUN pip install --upgrade pip
-RUN pip install -r requirements.txt
-
-# Copy the rest of the application code
-COPY . .
-
-# Expose Flask default port
-EXPOSE 5000
-
 # Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
 ENV FLASK_APP=app.py
 ENV FLASK_RUN_HOST=0.0.0.0
-ENV FLASK_ENV=production
+ENV FLASK_ENV=production  # or "development" if needed
 
-# Command to run the app
+# Set working directory in the container
+WORKDIR /app
+
+# Copy requirements first for better caching
+COPY project-root/requirements.txt .
+
+# Install dependencies
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
+
+# Copy the rest of the project
+COPY . .
+
+# Expose the port Flask runs on
+EXPOSE 5000
+
+# Run the application
 CMD ["flask", "run"]
