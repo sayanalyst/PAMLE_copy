@@ -20,12 +20,12 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 # Copy requirements and install Python dependencies
-COPY requirements.txt /app/
+COPY /project-root/requirements.txt /app/
 RUN pip install --upgrade pip
 RUN pip install -r requirements.txt
 
 # Copy the rest of the application code
-COPY . /app/
+COPY . project-root/app/
 
 # Expose the port
 EXPOSE 8080
