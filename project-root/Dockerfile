@@ -15,7 +15,7 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 # Copy only requirements first for better caching
-COPY requirements.txt .
+COPY project-root/requirements.txt .
 
 # Upgrade pip and install dependencies
 RUN pip install --upgrade pip
