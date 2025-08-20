@@ -1,34 +1,36 @@
-# Use official Python runtime as a parent image
-FROM python:3.10-slim
+# Use official Python slim image
+FROM python:3.12-slim
 
-# Set environment variables
-ENV PYTHONDONTWRITEBYTECODE 1
-ENV PYTHONUNBUFFERED 1
-ENV PORT 8080
+# Set working directory inside the container
+WORKDIR /app
 
 # Install system dependencies
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    libgl1 \
-    libglib2.0-0 \
-    libsm6 \
-    libxext6 \
-    libxrender-dev \
-    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        build-essential \
+        cmake \
+        libgl1 \
+        libglib2.0-0 \
+        git && \
+    rm -rf /var/lib/apt/lists/*
 
-# Set work directory
-WORKDIR project-root/app/ /app/
+# Copy only requirements first for better caching
+COPY requirements.txt .
 
-# Copy requirements and install Python dependencies
-COPY project-root/requirements.txt /app/
+# Upgrade pip and install dependencies
 RUN pip install --upgrade pip
 RUN pip install -r requirements.txt
 
 # Copy the rest of the application code
-COPY . /app/
+COPY . .
 
-# Expose the port
-EXPOSE 8080
+# Expose Flask default port
+EXPOSE 5000
 
-# Set the entrypoint to run the app
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "app:app"]
+# Set environment variables
+ENV FLASK_APP=app.py
+ENV FLASK_RUN_HOST=0.0.0.0
+ENV FLASK_ENV=production
+
+# Command to run the app
+CMD ["flask", "run"]
