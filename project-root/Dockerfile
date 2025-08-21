@@ -1,36 +1,43 @@
-# Use official Python runtime as a parent image
-FROM python:3.12-slim
+# Use Python 3.11 slim image for better performance and smaller size
+FROM python:3.11-slim
 
-# Set environment variables
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PORT=8080
+# Set environment variables for Render
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV PORT=10000
 
-# Install system dependencies needed for Open3D and other libraries
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential \
-        cmake \
-        libgl1 \
-        libglib2.0-0 \
-        libsm6 \
-        libxext6 \
-        libxrender-dev \
-        git \
+# Install system dependencies required for Open3D and other packages
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    libgl1 \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Set working directory
 WORKDIR /app
 
-# Copy requirements and install Python dependencies
+# Copy requirements first for better Docker layer caching
 COPY requirements.txt .
-RUN pip install --upgrade pip
-RUN pip install -r requirements.txt
 
-# Copy the rest of the application code
+# Upgrade pip and install Python dependencies
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
+
+# Copy the entire application
 COPY . .
 
-# Expose port
-EXPOSE 8080
+# Create necessary directories for uploads and data
+RUN mkdir -p static/uploads/meshes static/uploads/annotations static/data
 
-# Run the app using Gunicorn
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "app:app"]
+# Ensure proper permissions for static files
+RUN chmod -R 755 static/
+
+# Expose the port Render uses
+EXPOSE 10000
+
+# Use gunicorn with optimized settings for Render
+CMD ["gunicorn", "--bind", "0.0.0.0:10000", "--workers", "2", "--timeout", "120", "--keep-alive", "5", "app:app"]
