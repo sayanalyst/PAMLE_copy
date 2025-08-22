@@ -346,7 +346,10 @@ def upload_mesh_and_convert():
         python_executable = 'python'
     try:
         # Run the python command inside the conda environment as a subprocess
-        result = subprocess.run(['conda', 'run', '-n', 'open3d-env', python_executable, '-c', python_command], capture_output=True, text=True, check=True)
+        result = subprocess.run(
+        [sys.executable, "-c", python_command],
+        capture_output=True, text=True, check=True
+    )
     except subprocess.CalledProcessError as e:
         return jsonify({'error': f'Conversion failed: {e.stderr}'}), 500
 
