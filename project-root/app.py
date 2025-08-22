@@ -25,10 +25,6 @@ app = Flask(__name__)
 Compress(app)
 CORS(app, origins="*")
 
-@app.route("/")
-def index():
-    return "Hello, world!"
-
 def no_cache(response):
     response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
     response.headers['Pragma'] = 'no-cache'

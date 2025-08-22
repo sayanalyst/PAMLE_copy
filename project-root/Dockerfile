@@ -1,5 +1,5 @@
 # Use Python 3.11 slim image for better performance and smaller size
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 # Set environment variables for Render
 ENV PYTHONDONTWRITEBYTECODE=1
@@ -21,7 +21,7 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 # Copy requirements first for better Docker layer caching
-COPY requirements.txt .
+COPY project-root/requirements.txt .
 
 # Upgrade pip and install Python dependencies
 RUN pip install --no-cache-dir --upgrade pip && \
@@ -31,7 +31,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 COPY . .
 
 # Create necessary directories for uploads and data
-RUN mkdir -p static/uploads/meshes static/uploads/annotations static/data
+RUN mkdir -p static/uploads/meshes static/uploads/annotations static/data static/data/saved_meshes
 
 # Ensure proper permissions for static files
 RUN chmod -R 755 static/
@@ -39,5 +39,5 @@ RUN chmod -R 755 static/
 # Expose the port Render uses
 EXPOSE 10000
 
-# Use gunicorn with optimized settings for Render
-CMD ["gunicorn", "--bind", "0.0.0.0:10000", "--workers", "2", "--timeout", "120", "--keep-alive", "5", "app:app"]
+# Use gunicorn with wsgi.py entry point
+CMD ["gunicorn", "--bind", "0.0.0.0:10000", "--workers", "1", "--timeout", "120", "--keep-alive", "5", "project-root.wsgi:application"]
