@@ -295,63 +295,51 @@ def allowed_file(filename):
 def upload_mesh_and_convert():
     if 'meshfile' not in request.files:
         return jsonify({'error': 'No mesh file part in the request'}), 400
+
     file = request.files['meshfile']
     if file.filename == '':
         return jsonify({'error': 'No selected file'}), 400
-    if not allowed_file(file.filename):
+
+    allowed_extensions = {'ply', 'obj', 'gltf'}
+    if '.' not in file.filename or file.filename.rsplit('.', 1)[1].lower() not in allowed_extensions:
         return jsonify({'error': 'Unsupported file extension'}), 400
 
     upload_folder = os.path.join(app.root_path, 'static', 'uploads', 'meshes')
     os.makedirs(upload_folder, exist_ok=True)
+    saved_filepath = os.path.join(upload_folder, file.filename)
+    file.save(saved_filepath)
 
-    original_filename = secure_filename(file.filename)
-    saved_filename = original_filename
-    saved_filepath = os.path.join(upload_folder, saved_filename)
+    # If already gltf, no conversion needed
+    if saved_filepath.lower().endswith('.gltf'):
+        return jsonify({'message': 'No conversion needed', 'converted_url': f"/static/uploads/meshes/{file.filename}"}), 200
 
+    # Convert using Open3D
     try:
-        file.save(saved_filepath)
+        import open3d as o3d
+        mesh = o3d.io.read_triangle_mesh(saved_filepath)
+        if not mesh.has_vertex_normals():
+            mesh.compute_vertex_normals()
+        if len(mesh.triangles) == 0:
+            pcd = o3d.io.read_point_cloud(saved_filepath)
+            mesh = o3d.geometry.TriangleMesh.create_from_point_cloud_ball_pivoting(
+                pcd, o3d.utility.DoubleVector([0.005, 0.01, 0.02])
+            )
+        mesh = mesh.simplify_quadric_decimation(target_number_of_triangles=int(len(mesh.triangles) * 0.5))
+        mesh.compute_vertex_normals()
+
+        output_folder = os.path.join(app.root_path, 'static', 'data')
+        os.makedirs(output_folder, exist_ok=True)
+        output_filename = os.path.splitext(file.filename)[0] + "_converted.gltf"
+        output_filepath = os.path.join(output_folder, output_filename)
+
+        o3d.io.write_triangle_mesh(output_filepath, mesh)
+        return jsonify({'message': 'Conversion successful', 'converted_url': f"/static/data/{output_filename}"}), 200
+
     except Exception as e:
-        return jsonify({'error': f'Failed to save uploaded file: {str(e)}'}), 500
-
-    # If the uploaded file is a .gltf file, skip conversion and return the file URL directly
-    if saved_filename.lower().endswith('.gltf'):
-        converted_url = f"/static/uploads/meshes/{saved_filename}"
-        return jsonify({'message': 'No conversion needed for .gltf file', 'converted_url': converted_url}), 200
-
-    # Prepare output gltf filename with _converted suffix
-    base_name, _ = os.path.splitext(saved_filename)
-    output_filename = f"{base_name}_converted.gltf"
-    output_folder = os.path.join(app.root_path, 'static', 'data')
-    os.makedirs(output_folder, exist_ok=True)
-    output_filepath = os.path.join(output_folder, output_filename)
-
-    # Build the Open3D conversion command using the user's provided python one-liner
-    # Adjusted to use saved_filepath and output_filepath dynamically
-    python_command = (
-        f"import open3d as o3d\n"
-        f"mesh = o3d.io.read_triangle_mesh(r'{saved_filepath}')\n"
-        f"if len(mesh.vertex_normals) == 0:\n"
-        f"    mesh.compute_vertex_normals()\n"
-        f"if len(mesh.triangles) == 0:\n"
-        f"    pcd = o3d.io.read_point_cloud(r'{saved_filepath}')\n"
-        f"    mesh = o3d.geometry.TriangleMesh.create_from_point_cloud_ball_pivoting(pcd, o3d.utility.DoubleVector([0.005, 0.01, 0.02]))\n"
-        f"mesh = mesh.simplify_quadric_decimation(target_number_of_triangles=int(len(mesh.triangles)*0.5))\n"
-        f"mesh.compute_vertex_normals()\n"
-        f"o3d.io.write_triangle_mesh(r'{output_filepath}', mesh)\n"
-    )
-
-    import sys
-    python_executable = 'python3'
-    if sys.platform.startswith('win'):
-        python_executable = 'python'
-    try:
-        # Run the python command inside the conda environment as a subprocess
-        result = subprocess.run(
-        [sys.executable, "-c", python_command],
-        capture_output=True, text=True, check=True
-    )
-    except subprocess.CalledProcessError as e:
-        return jsonify({'error': f'Conversion failed: {e.stderr}'}), 500
+        print("Open3D conversion error:", e)
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': f'Conversion failed: {str(e)}'}), 500
 
     # Return the URL to the converted gltf file
     converted_url = f"/static/data/{output_filename}"
